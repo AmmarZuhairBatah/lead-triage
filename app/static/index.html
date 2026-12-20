@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lead Triage: AI enquiry triage demo</title>
+<style>
+  :root { --bg:#0f1115; --card:#171a21; --line:#272b35; --text:#e7e9ee; --muted:#9aa1ad; --accent:#5b9cff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic",sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:880px; margin:0 auto; padding:32px 20px 60px; }
+  h1 { font-size:1.6rem; margin:0 0 4px; }
+  p.sub { color:var(--muted); margin:0 0 24px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:18px; }
+  textarea { width:100%; min-height:140px; background:#0c0e12; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:12px; font:inherit; resize:vertical; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:9px 16px; font:inherit; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--muted); border:1px solid var(--line); }
+  button:disabled { opacity:.6; cursor:wait; }
+  dl { display:grid; grid-template-columns:140px 1fr; gap:6px 12px; margin:0; }
+  dt { color:var(--muted); } dd { margin:0; }
+  pre { white-space:pre-wrap; background:#0c0e12; border:1px solid var(--line); border-radius:8px; padding:12px; margin:8px 0 0; font:inherit; }
+  .pill { display:inline-block; padding:1px 10px; border-radius:99px; background:#24324a; color:#cfe0ff; font-size:.9rem; }
+  .err { color:#ff8a8a; }
+  footer { color:var(--muted); font-size:.9rem; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Lead Triage</h1>
+  <p class="sub">Paste a property enquiry in English or Arabic. The API classifies it, pulls out the lead details and drafts a reply for an agent to approve.</p>
+  <div class="card">
+    <label for="msg">Enquiry</label>
+    <textarea id="msg" placeholder="e.g. Hi, I'm Sara. Looking to buy a 2 bed in Dubai Marina, budget around 2.2M. Call me on 050 123 4567"></textarea>
+    <div class="row">
+      <button id="go">Triage</button>
+      <button class="ghost" data-ex="Hi, I'm Sara. Looking to buy a 2 bed in Dubai Marina, budget around AED 2.2M. Can someone call me this week? 050 123 4567">English example</button>
+      <button class="ghost" data-ex="السلام عليكم، معك خالد. أبي أستأجر شقة غرفتين في الخليج التجاري، الميزانية حوالي ١٣٠ ألف بالسنة. رقمي ٠٥٥٩٨٧٦٥٤٣">Arabic example</button>
+      <span id="status" class="err" role="status"></span>
+    </div>
+  </div>
+  <div class="card" id="out" hidden>
+    <dl id="fields"></dl>
+    <h3>Reply draft (awaiting approval)</h3>
+    <pre id="reply"></pre>
+  </div>
+  <footer>Free demo, limited to 20 enquiries a day. Don't enter real personal details. Code: <a href="https://github.com/AmmarZuhairBatah/lead-triage">github.com/AmmarZuhairBatah/lead-triage</a> · API docs: <a href="/docs">/docs</a></footer>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+document.querySelectorAll("[data-ex]").forEach((b) => b.addEventListener("click", () => { $("msg").value = b.dataset.ex; }));
+$("go").addEventListener("click", async () => {
+  const message = $("msg").value.trim();
+  if (message.length < 3) { $("status").textContent = "Type an enquiry first."; return; }
+  $("go").disabled = true; $("status").textContent = "";
+  try {
+    const r = await fetch("/triage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message, channel: "demo" }) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || ("Error " + r.status));
+    const f = data.fields;
+    const rows = [
+      ["Intent", data.intent], ["Route", data.route], ["Priority", data.priority], ["Language", data.language],
+      ["Name", f.name], ["Phone", f.phone], ["Email", f.email],
+      ["Budget (AED)", f.budget_aed != null ? f.budget_aed.toLocaleString("en-US") : null],
+      ["Area", f.area], ["Bedrooms", f.bedrooms === 0 ? "studio" : f.bedrooms], ["Urgent", f.urgent ? "yes" : "no"],
+      ["Answered by", data.model + " · " + data.latency_ms + " ms"],
+    ];
+    const dl = $("fields"); dl.replaceChildren();
+    for (const [k, v] of rows) {
+      const dt = document.createElement("dt"); dt.textContent = k;
+      const dd = document.createElement("dd");
+      if (k === "Intent") { const s = document.createElement("span"); s.className = "pill"; s.textContent = v; dd.append(s); }
+      else dd.textContent = v == null || v === "" ? "—" : v;
+      dl.append(dt, dd);
+    }
+    $("reply").textContent = data.reply_draft || "(no reply: marked as spam)";
+    $("reply").dir = data.language === "ar" ? "rtl" : "ltr";
+    $("out").hidden = false;
+  } catch (e) { $("status").textContent = e.message; }
+  finally { $("go").disabled = false; }
+});
+</script>
+</body>
+</html>

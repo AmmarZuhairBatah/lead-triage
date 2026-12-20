@@ -1,0 +1,1 @@
+frozen: test set sha256 bf7554ef..., written 20 Dec 2026 after rules.py and the LLM prompt were frozen

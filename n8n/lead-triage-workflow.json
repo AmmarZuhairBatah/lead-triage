@@ -1,0 +1,207 @@
+{
+  "name": "Lead triage (EN/AR)",
+  "nodes": [
+    {
+      "id": "n1",
+      "name": "Enquiry form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "7f1c2a4e-lead-form",
+      "parameters": {
+        "formTitle": "Property enquiry",
+        "formDescription": "Tell us what you're looking for. English or Arabic is fine.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Name"
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email"
+            },
+            {
+              "fieldLabel": "Phone"
+            },
+            {
+              "fieldLabel": "Message",
+              "fieldType": "textarea",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "Thanks! An agent will get back to you shortly."
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "n2",
+      "name": "Website / email webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        220
+      ],
+      "webhookId": "3b9d6c1e-lead-hook",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead",
+        "responseMode": "lastNode",
+        "responseData": "firstEntryJson",
+        "options": {}
+      }
+    },
+    {
+      "id": "n3",
+      "name": "Normalise input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        110
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Both triggers end up here: the n8n form and the POST /webhook/lead endpoint\n// (a website contact form or an email forwarder). Turn either shape into one enquiry.\nconst j = $json;\nconst b = j.body ?? {};\nconst fromForm = j.Message !== undefined;\nlet message = String(fromForm ? j.Message : (b.message ?? b.text ?? '')).trim();\nconst phone = fromForm ? j.Phone : b.phone;\nif (phone && !message.includes(String(phone))) message += `\\nPhone: ${phone}`;\nreturn {\n  json: {\n    received_at: new Date().toISOString(),\n    channel: fromForm ? 'web_form' : (b.channel ?? 'webhook'),\n    message,\n    sender_name: (fromForm ? j.Name : b.name) || null,\n    sender_email: (fromForm ? j.Email : b.email) || null,\n  },\n};"
+      }
+    },
+    {
+      "id": "n4",
+      "name": "Triage API (FastAPI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        110
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.TRIAGE_API_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.TRIAGE_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: $json.message, sender_name: $json.sender_name, sender_email: $json.sender_email, channel: $json.channel }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "n5",
+      "name": "Shape lead row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        110
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// One row per lead for the 'leads' table. The reply waits there for an agent to approve.\nconst t = $json;\nconst src = $('Normalise input').item.json;\nconst f = t.fields ?? {};\nreturn {\n  json: {\n    received_at: src.received_at,\n    channel: src.channel,\n    intent: t.intent,\n    route: t.route,\n    priority: t.priority,\n    language: t.language,\n    name: f.name ?? '',\n    phone: f.phone ?? '',\n    email: f.email ?? '',\n    budget_aed: f.budget_aed ?? null,\n    area: f.area ?? '',\n    bedrooms: f.bedrooms ?? null,\n    urgent: !!f.urgent,\n    message: src.message,\n    reply_draft: t.reply_draft ?? '',\n    status: t.status,\n    answered_by: `${t.model} (${t.method}, ${t.latency_ms} ms)`,\n  },\n};"
+      }
+    },
+    {
+      "id": "n6",
+      "name": "Save to leads table",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        110
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_YOUR_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": null
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Enquiry form": {
+      "main": [
+        [
+          {
+            "node": "Normalise input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Website / email webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalise input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalise input": {
+      "main": [
+        [
+          {
+            "node": "Triage API (FastAPI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triage API (FastAPI)": {
+      "main": [
+        [
+          {
+            "node": "Shape lead row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape lead row": {
+      "main": [
+        [
+          {
+            "node": "Save to leads table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

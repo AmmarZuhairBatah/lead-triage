@@ -1,0 +1,25 @@
+# Runs the triage API and n8n together: docker compose up -d
+# n8n UI: http://localhost:5678   API docs: http://localhost:7860/docs
+services:
+  api:
+    build: .
+    env_file: .env
+    ports:
+      - "7860:7860"
+    restart: unless-stopped
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    ports:
+      - "5678:5678"
+    environment:
+      - GENERIC_TIMEZONE=Asia/Dubai
+      - TZ=Asia/Dubai
+      - N8N_SECURE_COOKIE=false
+      - TRIAGE_API_URL=http://api:7860/triage
+      - TRIAGE_API_KEY=${API_KEY}
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+    volumes:
+      - ./n8n_data:/home/node/.n8n
+    depends_on:
+      - api
+    restart: unless-stopped
