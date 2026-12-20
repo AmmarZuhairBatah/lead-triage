@@ -1,6 +1,6 @@
 # Lead Triage: AI enquiry triage for a real-estate agency (English + Arabic)
 
-**Live demo:** https://lead-triage-az.onrender.com (free tier: first load can take a minute) · **Stack:** n8n · FastAPI · Docker · Groq LLM · Python
+**Live demo:** https://lead-triage-gyz6.onrender.com (free tier: first load can take a minute) · **Stack:** n8n · FastAPI · Docker · Groq LLM · Python
 
 ## Problem
 Agencies get enquiries from web forms, portals and email in English and Arabic. Someone has to read each one, work out what the person wants, copy the details into a sheet or CRM and write a reply. Hot leads wait while spam and complaints get mixed in.
